@@ -80,7 +80,7 @@
   "services": {
     "search_recipes": {
       "name": "Search recipes",
-      "description": "Search the public Monsieur Cuisine recipe catalogue in the account's language.",
+      "description": "Search the public Monsieur Cuisine recipe catalogue, in the account's language or another one. Write the query in the language searched.",
       "fields": {
         "query": {
           "name": "Query",
@@ -89,6 +89,10 @@
         "smart_only": {
           "name": "Smart only",
           "description": "Only recipes made for the Monsieur Cuisine Smart"
+        },
+        "language": {
+          "name": "Language",
+          "description": "Catalogue language, e.g. de-DE; without it the account's own"
         },
         "page": {
           "name": "Page",
@@ -107,6 +111,74 @@
         "url": {
           "name": "Url",
           "description": "Address of the recipe page on monsieur-cuisine.com"
+        },
+        "language": {
+          "name": "Language",
+          "description": "Catalogue language, e.g. de-DE; without it the account's own"
+        }
+      }
+    },
+    "get_recipe_for_translation": {
+      "name": "Get a recipe to translate",
+      "description": "One size of a public recipe in a foreign catalogue language, with numbered ingredients and steps, for translate_recipe.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe id",
+          "description": "ID from search_recipes"
+        },
+        "language": {
+          "name": "Language",
+          "description": "Catalogue language the recipe was found in, e.g. de-DE"
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "One of available_servings; without it the recipe's default"
+        }
+      }
+    },
+    "translate_recipe": {
+      "name": "Save a translated recipe",
+      "description": "Save a public recipe as an own private draft with your translated texts. Send words only: amounts, times, temperatures, speeds and weights are copied from the source. Keep every number in the texts. First read get_recipe_for_translation, then call this with dry_run true (the default), show the user the preview and all notes, and save with dry_run false only after the user agrees.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe id",
+          "description": "ID from search_recipes"
+        },
+        "language": {
+          "name": "Language",
+          "description": "Catalogue language the recipe was found in, e.g. de-DE"
+        },
+        "servings": {
+          "name": "Servings",
+          "description": "One of available_servings; without it the recipe's default"
+        },
+        "title": {
+          "name": "Title",
+          "description": "Translated recipe title"
+        },
+        "description": {
+          "name": "Description",
+          "description": "Translated short description"
+        },
+        "ingredients": {
+          "name": "Ingredients",
+          "description": "All ingredients, same number and order as in the source"
+        },
+        "steps": {
+          "name": "Steps",
+          "description": "All steps, same number and order as in the source"
+        },
+        "category_ids": {
+          "name": "Category ids",
+          "description": "IDs from get_recipe_options; needed for publishing"
+        },
+        "complexity_id": {
+          "name": "Complexity id",
+          "description": "ID from get_recipe_options"
+        },
+        "dry_run": {
+          "name": "Dry run",
+          "description": "Only return the preview, save nothing"
         }
       }
     },
@@ -154,7 +226,7 @@
     },
     "create_recipe": {
       "name": "Create a recipe",
-      "description": "Create a new own recipe as a private draft. It reaches the machine only after set_recipe_image and publish_recipe_privately.",
+      "description": "Create a new own recipe as a private draft. It reaches the machine only after set_recipe_image and publish_recipe_privately. Steps are cooked from the machine's screen: every item added to the jug is its own step with its amount in the text (only spices may go together); weigh what goes into the jug with program scale and weight_grams, water too (in grams, there is no ml); scraping the walls, taking off or putting back the measuring cup, mixing in a bowl and waiting are steps of their own; for frying (program roasting) the fat goes in first, at the start with what is fried, e.g. oil into the empty jug before the onion; give every step a short title.",
       "fields": {
         "title": {
           "name": "Title",
@@ -224,7 +296,7 @@
     },
     "update_recipe": {
       "name": "Update an own recipe",
-      "description": "Change fields of one of your own recipes; everything not given stays as it is.",
+      "description": "Change fields of one of your own recipes; fields not given stay as they are, but ingredients and steps replace the whole list, so send all of them. Read the recipe with get_own_recipe first, the user may have changed it in the app. Steps are cooked from the machine's screen: every item added to the jug is its own step with its amount in the text (only spices may go together); weigh what goes into the jug with program scale and weight_grams, water too (in grams, there is no ml); scraping the walls, taking off or putting back the measuring cup, mixing in a bowl and waiting are steps of their own; for frying (program roasting) the fat goes in first, at the start with what is fried, e.g. oil into the empty jug before the onion; give every step a short title.",
       "fields": {
         "recipe_id": {
           "name": "Recipe id",

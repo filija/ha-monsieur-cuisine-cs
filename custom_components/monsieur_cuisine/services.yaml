@@ -8,6 +8,28 @@ search_recipes:
     smart_only:
       selector:
         boolean:
+    language:
+      selector:
+        select:
+          options:
+          - bg-BG
+          - cs-CZ
+          - de-DE
+          - el-GR
+          - en-US
+          - es-ES
+          - fi-FI
+          - fr-FR
+          - hr-HR
+          - hu-HU
+          - it-IT
+          - nl-NL
+          - pl-PL
+          - pt-PT
+          - ro-RO
+          - sk-SK
+          - sr-RS
+          - sv-SE
     page:
       selector:
         number:
@@ -25,6 +47,131 @@ get_recipe:
     url:
       selector:
         text:
+    language:
+      selector:
+        select:
+          options:
+          - bg-BG
+          - cs-CZ
+          - de-DE
+          - el-GR
+          - en-US
+          - es-ES
+          - fi-FI
+          - fr-FR
+          - hr-HR
+          - hu-HU
+          - it-IT
+          - nl-NL
+          - pl-PL
+          - pt-PT
+          - ro-RO
+          - sk-SK
+          - sr-RS
+          - sv-SE
+get_recipe_for_translation:
+  fields:
+    recipe_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+      required: true
+    language:
+      selector:
+        select:
+          options:
+          - bg-BG
+          - cs-CZ
+          - de-DE
+          - el-GR
+          - en-US
+          - es-ES
+          - fi-FI
+          - fr-FR
+          - hr-HR
+          - hu-HU
+          - it-IT
+          - nl-NL
+          - pl-PL
+          - pt-PT
+          - ro-RO
+          - sk-SK
+          - sr-RS
+          - sv-SE
+      required: true
+    servings:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+translate_recipe:
+  fields:
+    recipe_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+      required: true
+    language:
+      selector:
+        select:
+          options:
+          - bg-BG
+          - cs-CZ
+          - de-DE
+          - el-GR
+          - en-US
+          - es-ES
+          - fi-FI
+          - fr-FR
+          - hr-HR
+          - hu-HU
+          - it-IT
+          - nl-NL
+          - pl-PL
+          - pt-PT
+          - ro-RO
+          - sk-SK
+          - sr-RS
+          - sv-SE
+      required: true
+    servings:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+    title:
+      selector:
+        text:
+      required: true
+    description:
+      selector:
+        text:
+    ingredients:
+      selector:
+        object:
+      required: true
+    steps:
+      selector:
+        object:
+      required: true
+    category_ids:
+      selector:
+        object:
+    complexity_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+    dry_run:
+      selector:
+        boolean:
 list_own_recipes:
   fields:
     query:

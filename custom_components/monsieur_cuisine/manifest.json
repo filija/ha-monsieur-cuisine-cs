@@ -1,9 +1,7 @@
 {
   "domain": "monsieur_cuisine",
   "name": "Monsieur Cuisine (unofficial)",
-  "codeowners": [
-    "@artpi"
-  ],
+  "codeowners": [],
   "config_flow": true,
   "dependencies": [
     "llm"
@@ -11,9 +9,8 @@
   "documentation": "https://github.com/artpi/ha-monsieur-cuisine",
   "integration_type": "service",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/artpi/ha-monsieur-cuisine/issues",
   "requirements": [
     "grpcio>=1.60.0"
   ],
-  "version": "0.5.3"
+  "version": "0.6.0"
 }

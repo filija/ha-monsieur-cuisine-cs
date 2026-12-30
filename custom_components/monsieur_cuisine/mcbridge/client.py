@@ -119,14 +119,15 @@ class McClient:
         self._last_call = 0.0
 
     async def _request(self, method: str, path: str, *, params: Any = None,
-                       json: Any = None, retry_auth: bool = True) -> Any:
+                       json: Any = None, retry_auth: bool = True,
+                       language: str | None = None) -> Any:
         wait = MIN_INTERVAL_S - (time.monotonic() - self._last_call)
         if wait > 0:
             await asyncio.sleep(wait)
         self._last_call = time.monotonic()
         headers = {
             "authorization": f"Bearer {await self._auth.token()}",
-            "accept-language": self.language,
+            "accept-language": language or self.language,
             "x-request-id": str(uuid.uuid4()),
             "content-type": "application/json",
             "user-agent": USER_AGENT,
@@ -142,7 +143,8 @@ class McClient:
         expired = resp.status == 401 or (resp.status >= 400 and "token expired" in message.lower())
         if expired and retry_auth:
             self._auth.access_token = None
-            return await self._request(method, path, params=params, json=json, retry_auth=False)
+            return await self._request(method, path, params=params, json=json, retry_auth=False,
+                                       language=language)
         if resp.status >= 400 or (isinstance(body, dict) and body.get("code") not in (0, None)):
             raise (McAuthError if expired else McApiError)(
                 resp.status, body.get("code") if isinstance(body, dict) else None, message,
@@ -163,20 +165,22 @@ class McClient:
         return await self._request("GET", "api/v3/auth/user/recipes", params=params)
 
     # --- Katalog ------------------------------------------------------------
-    async def search_recipes(self, query: str, page: int = 1, *, device: str | None = None) -> dict[str, Any]:
+    async def search_recipes(self, query: str, page: int = 1, *, device: str | None = None,
+                             language: str | None = None) -> dict[str, Any]:
         params = [("q", query)]
         if device:
             params.append(("filters[deviceType]", device))
-        return await self._request("GET", f"api/v1/recipes/search/page/{page}", params=params)
+        return await self._request("GET", f"api/v1/recipes/search/page/{page}", params=params,
+                                   language=language)
 
-    async def get_recipe(self, recipe_id: int) -> dict[str, Any]:
+    async def get_recipe(self, recipe_id: int, *, language: str | None = None) -> dict[str, Any]:
         """Ein Rezept aus dem Katalog samt Schritten.
 
         Muss **api/v2** sein: ``api/v1/recipes/{id}`` liefert ``servingSizes``
         nur mit ``amount`` und ``id``, also ohne Schritte. Die Sprache steuert
         der ``accept-language``-Kopf, den ``_request`` setzt.
         """
-        return (await self._request("GET", f"api/v2/recipes/{recipe_id}"))["recipe"]
+        return (await self._request("GET", f"api/v2/recipes/{recipe_id}", language=language))["recipe"]
 
     async def get_own_recipe(self, recipe_id: int) -> dict[str, Any]:
         return (await self._request("GET", f"api/v3/auth/user/recipes/{recipe_id}"))["recipe"]

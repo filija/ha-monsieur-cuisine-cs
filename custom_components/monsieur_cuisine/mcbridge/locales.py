@@ -21,6 +21,7 @@ LOCALES = sorted(OPTIONS)
 _WORDS = {
     "de": {"step": "Schritt", "ingredients": "Zutaten", "servings": "Portionen"},
     "pl": {"step": "Krok", "ingredients": "Składniki", "servings": "porcje"},
+    "cs": {"step": "Krok", "ingredients": "Suroviny", "servings": "porce"},
     "en": {"step": "Step", "ingredients": "Ingredients", "servings": "servings"},
 }
 

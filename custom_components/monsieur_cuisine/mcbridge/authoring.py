@@ -10,6 +10,7 @@ from __future__ import annotations
 from html import unescape
 from typing import Any
 
+from . import czech
 from .locales import default_complexity, options, serving_unit, word
 from .models import DEVICE_MC_SMART
 
@@ -91,11 +92,13 @@ def build_groups(ingredients: list[dict[str, Any]], locale: str) -> list[dict[st
             groups.append({"name": name, "isDefault": not groups,
                            "order": len(groups), "ingredients": []})
         entries = groups[-1]["ingredients"]
-        unit, label = item.get("unit") or "", item["name"]
+        amount, unit, label = str(item.get("amount") or ""), item.get("unit") or "", item["name"]
+        if locale == "cs-CZ":
+            amount, unit, label = czech.normalize(amount, unit, label)
         if unit and unit not in options(locale)["ingredient_units"]:
             # The editor has no free-text unit (e.g. ml): keep it readable in the name.
             label, unit = f"{label} ({unit})", ""
-        entries.append({"name": label, "amount": str(item.get("amount") or ""),
+        entries.append({"name": label, "amount": amount,
                         "unit": unit, "order": len(entries)})
     return groups
 
@@ -135,6 +138,8 @@ def apply_fields(payload: dict[str, Any], fields: dict[str, Any], locale: str) -
                 size[api] = fields[key]
         if fields.get("serving_unit") is not None:
             size["unit"] = serving_unit(locale, fields["serving_unit"])
+        elif locale == "cs-CZ" and size["unit"] in ("porce", "porcí"):
+            size["unit"] = czech.servings_unit(size["amount"])
         if fields.get("ingredients") is not None:
             size["ingredientGroups"] = build_groups(fields["ingredients"], locale)
         if fields.get("steps") is not None:

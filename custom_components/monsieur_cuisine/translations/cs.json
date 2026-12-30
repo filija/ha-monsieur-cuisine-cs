@@ -1,0 +1,80 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Jazyk receptů",
+        "description": "**Neoficiální** – bez vazby na Lidl, SilverCrest nebo Tecpal.\n\nNa jazyku závisí, které recepty, nákupní seznam a jídelníček uvidíš. Zvol stejný jako v robotu.",
+        "data": {
+          "locale": "Jazyk a země"
+        }
+      },
+      "login": {
+        "title": "Přihlášení k Lidlu",
+        "description": "1. Na počítači otevři v Chromu novou kartu, v ní konzoli vývojáře (Ctrl+Shift+J, na Macu ⌥⌘J) a v nastavení konzole zaškrtni *Preserve log*.\n2. Ve stejné kartě otevři **[přihlášení Lidl]({login_url})** a přihlas se.\n3. Stránka pak vypadá zaseknutě. V konzoli se objeví *Failed to launch 'lidl-com.monsieur-cuisine.companion://login/prod?…'*. Zkopíruj tuto adresu a vlož ji sem.\n\nAdresa funguje jen jednou a jen pár minut. Nikomu ji neposílej.",
+        "data": {
+          "callback": "Adresa začínající lidl-com.monsieur-cuisine.companion://"
+        }
+      }
+    },
+    "error": {
+      "invalid_callback": "Ve vloženém textu není přihlašovací adresa.",
+      "state_mismatch": "Adresa patří k jinému přihlášení. Použij odkaz z tohoto okna.",
+      "invalid_auth": "Lidl přihlášení odmítl. Otevři odkaz znovu a zopakuj postup.",
+      "cannot_connect": "Cloud Monsieur Cuisine není dostupný. Otevři odkaz znovu a zopakuj postup."
+    },
+    "abort": {
+      "already_configured": "Tento účet už je nastavený.",
+      "reauth_successful": "Přihlášení obnoveno, spojení funguje.",
+      "reauth_account_mismatch": "Přihlášení patří k jinému účtu. Použij účet z původního nastavení."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "cloud_connection": {
+        "name": "Připojení ke cloudu"
+      },
+      "preheat": {
+        "name": "Předehřívání"
+      },
+      "scale": {
+        "name": "Váha"
+      }
+    },
+    "sensor": {
+      "cook_state": {
+        "name": "Stav vaření"
+      },
+      "device_mode": {
+        "name": "Režim"
+      },
+      "target_temperature": {
+        "name": "Cílová teplota"
+      },
+      "speed": {
+        "name": "Rychlost"
+      },
+      "remaining_time": {
+        "name": "Zbývající čas"
+      },
+      "recipe": {
+        "name": "Recept"
+      },
+      "step": {
+        "name": "Krok"
+      },
+      "own_recipes": {
+        "name": "Vlastní recepty"
+      }
+    },
+    "todo": {
+      "shopping_list": {
+        "name": "Nákupní seznam"
+      }
+    },
+    "calendar": {
+      "weekly_planner": {
+        "name": "Týdenní plán"
+      }
+    }
+  }
+}

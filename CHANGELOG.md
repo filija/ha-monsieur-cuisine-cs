@@ -4,6 +4,14 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.6.0] – 2026-12-30 (Czech fork of artpi's fork)
+### Added
+- `get_recipe_for_translation` and `translate_recipe`: save a recipe of a foreign
+  catalogue as an own draft. Machine settings and amounts are copied by code,
+  changed numbers are reported, and the default is a preview.
+- `language` for `search_recipes` and `get_recipe`.
+- Czech texts, units (kg, dl, l, spoon forms) and setup dialog.
+
 ## [0.5.3] – 2026-11-26 (fork)
 ### Changed
 - The descriptions of `create_recipe` and `update_recipe` say how to write steps

@@ -16,6 +16,9 @@
   <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=MrVain74&repository=ha-monsieur-cuisine&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" alt="Open in HACS"></a>
 </p>
 
+> **Czech build 0.6.0**, based on [artpi/ha-monsieur-cuisine](https://github.com/artpi/ha-monsieur-cuisine)
+> 0.5.3 (MIT). Adds translating foreign catalogue recipes into own drafts, see `CHANGELOG.md`.
+
 > **Fork of [MrVain74/ha-monsieur-cuisine](https://github.com/MrVain74/ha-monsieur-cuisine).**
 > It adds configurable locales (tested with Poland), recipe actions with response data, tools for
 > voice assistants and MCP, and a sign-in without browser extension. See [Fork](#fork).

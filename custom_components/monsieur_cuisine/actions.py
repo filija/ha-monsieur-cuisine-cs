@@ -42,7 +42,8 @@ from .mcbridge.authoring import (
     write_payload,
 )
 from .mcbridge.client import McApiError, McAuthError, McClient
-from .mcbridge.locales import DEFAULT_LOCALE, options
+from .mcbridge.locales import DEFAULT_LOCALE, LOCALES, options
+from .mcbridge.translate import preview, source_view, translated_payload
 
 MAX_PAGE_BYTES = 5 * 1024 * 1024
 MAX_IMAGE_BYTES = 10 * 1024 * 1024
@@ -170,14 +171,35 @@ async def _recipe_id(ctx: Ctx, args: dict[str, Any]) -> int:
 
 async def _search(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     data = await ctx.client.search_recipes(
-        args["query"], args["page"], device="MC3.0" if args["smart_only"] else None)
+        args["query"], args["page"], device="MC3.0" if args["smart_only"] else None,
+        language=args.get("language"))
     return {"total": data.get("total"), "page": data.get("currentPage"),
             "pages": data.get("totalPage"), "language": data.get("language"),
             "recipes": [recipe_summary(r) for r in data.get("recipes") or []]}
 
 
 async def _get_recipe(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
-    return recipe_details(await ctx.client.get_recipe(await _recipe_id(ctx, args)))
+    return recipe_details(await ctx.client.get_recipe(
+        await _recipe_id(ctx, args), language=args.get("language")))
+
+
+async def _source(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    return await ctx.client.get_recipe(args["recipe_id"], language=args["language"])
+
+
+async def _get_source(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    return {**source_view(await _source(ctx, args), args.get("servings")),
+            "translate_to": ctx.locale, "ingredient_units": options(ctx.locale)["ingredient_units"]}
+
+
+async def _translate(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    source = await _source(ctx, args)
+    payload, notes = translated_payload(source, args, ctx.locale)
+    if args["dry_run"]:
+        return {"dry_run": True, "notes": notes, "recipe": preview(payload),
+                "image_url": recipe_details(source).get("image_url")}
+    created = await ctx.client.create_recipe(payload)
+    return {**await _saved(ctx, created["id"]), "notes": notes}
 
 
 # --- Own recipes -------------------------------------------------------------
@@ -387,6 +409,33 @@ _ANY_ID = {_opt("recipe_id", "Recipe ID, e.g. from search_recipes"): _POSITIVE,
            _opt("url", "Address of the recipe page on monsieur-cuisine.com"): str}
 _DRY_RUN = {_opt("dry_run", "Only return what would be sent, change nothing", default=False): vol.Coerce(bool)}
 
+_LANGUAGE = {_opt("language", "Catalogue language, e.g. de-DE; without it the account's own"): vol.In(LOCALES)}
+_SOURCE = {_req("recipe_id", "ID from search_recipes"): _POSITIVE,
+           _req("language", "Catalogue language the recipe was found in, e.g. de-DE"): vol.In(LOCALES),
+           _opt("servings", "One of available_servings; without it the recipe's default"): _POSITIVE}
+_TEXT = vol.All(str, vol.Length(min=1, max=240))
+_TITLE = vol.All(str, vol.Length(min=1, max=80))
+_TR_INGREDIENT = vol.Schema({
+    _req("name", "Translated ingredient"): _TITLE,
+    _opt("unit", "Translated unit; required if the source has one"): str,
+    _opt("group", "Translated heading of the ingredient group"): str,
+})
+_TR_STEP = vol.Schema({
+    _req("title", "Translated short heading"): _TITLE,
+    _req("text", "Translated text, shown while the machine works"): _TEXT,
+    _opt("before", "Manual steps to show before this one, when the source text is too long"): [_TEXT],
+})
+_TRANSLATION = {
+    **_SOURCE,
+    _req("title", "Translated recipe title"): _TITLE,
+    _opt("description", "Translated short description"): vol.All(str, vol.Length(max=240)),
+    _req("ingredients", "All ingredients, same number and order as in the source"): [_TR_INGREDIENT],
+    _req("steps", "All steps, same number and order as in the source"): [_TR_STEP],
+    _opt("category_ids", "IDs from get_recipe_options; needed for publishing"): [_POSITIVE],
+    _opt("complexity_id", "ID from get_recipe_options"): _POSITIVE,
+    _opt("dry_run", "Only return the preview, save nothing", default=True): vol.Coerce(bool),
+}
+
 _INGREDIENT = vol.Schema({
     _req("name", "Ingredient"): str,
     _opt("amount", "Number as text, e.g. 250 or 1.5"): vol.Coerce(str),
@@ -423,13 +472,25 @@ _PAYLOAD = {_opt("payload", "Backup from export_recipe, instead of the single fi
 
 ACTIONS = [
     Action("search_recipes", "Search recipes",
-           "Search the public Monsieur Cuisine recipe catalogue in the account's language.",
+           "Search the public Monsieur Cuisine recipe catalogue, in the account's language or another one. "
+           "Write the query in the language searched.",
            {_req("query", "Search words, e.g. zupa pomidorowa"): vol.All(str, vol.Length(min=1)),
             _opt("smart_only", "Only recipes made for the Monsieur Cuisine Smart", default=False): vol.Coerce(bool),
-            **_PAGE}, _search, read_only=True),
+            **_LANGUAGE, **_PAGE}, _search, read_only=True),
     Action("get_recipe", "Get a recipe",
            "Ingredients and steps of a public recipe. Give recipe_id or url.",
-           _ANY_ID, _get_recipe, read_only=True),
+           {**_ANY_ID, **_LANGUAGE}, _get_recipe, read_only=True),
+    Action("get_recipe_for_translation", "Get a recipe to translate",
+           "One size of a public recipe in a foreign catalogue language, with numbered ingredients and "
+           "steps, for translate_recipe.",
+           _SOURCE, _get_source, read_only=True),
+    Action("translate_recipe", "Save a translated recipe",
+           "Save a public recipe as an own private draft with your translated texts. Send words only: "
+           "amounts, times, temperatures, speeds and weights are copied from the source. Keep every number "
+           "in the texts. First read get_recipe_for_translation, then call this with dry_run true (the "
+           "default), show the user the preview and all notes, and save with dry_run false only after "
+           "the user agrees.",
+           _TRANSLATION, _translate),
     Action("list_own_recipes", "List own recipes", "Recipes written in this account.",
            {_opt("query", "Filter by words", default=""): str,
             _opt("status", "Filter by status"): vol.In(list(OWN_STATUSES)), **_PAGE},
