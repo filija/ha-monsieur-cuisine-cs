@@ -4,6 +4,13 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.8.0] – 2027-01-01
+### Added
+- Sidebar panel *Jídelníček*: pick a day and a meal, choose from up to three
+  catalogue recipes checked by AI Task against the family notes, confirm or skip.
+  German recipes are translated into own private recipes first.
+- Meal of the day, notes and skipped meals are kept in Home Assistant.
+
 ## [0.7.0] – 2027-01-01
 ### Added
 - `add_to_meal_plan`, `move_in_meal_plan` and `remove_from_meal_plan`; `get_meal_plan`

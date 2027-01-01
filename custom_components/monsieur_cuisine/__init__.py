@@ -13,7 +13,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
-from . import llm_api, services
+from . import llm_api, planner, services
 from .const import (
     CONF_COMPANION_APP_ID,
     CONF_JWT,
@@ -41,6 +41,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.data.setdefault(DOMAIN, {})
     services.async_register(hass)
     llm_api.async_register(hass)
+    await planner.async_setup(hass)
     return True
 
 
@@ -102,12 +103,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DATA_ACCOUNT: account, DATA_LIVE: live,
     }
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    await planner.async_show(hass)
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
+        planner.async_hide(hass)
         daten = hass.data[DOMAIN].pop(entry.entry_id, None) or {}
         if live := daten.get(DATA_LIVE):
             await live.async_stop()
