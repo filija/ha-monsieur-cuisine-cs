@@ -4,6 +4,13 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.7.0] – 2027-01-01
+### Added
+- `add_to_meal_plan`, `move_in_meal_plan` and `remove_from_meal_plan`; `get_meal_plan`
+  returns `entry_id`. Planner calls after MarcelWepper/Monsieur-Cuisine-HA (MIT).
+### Fixed
+- Nutrients of catalogue recipes are kept when translating.
+
 ## [0.6.0] – 2026-12-30 (Czech fork of artpi's fork)
 ### Added
 - `get_recipe_for_translation` and `translate_recipe`: save a recipe of a foreign

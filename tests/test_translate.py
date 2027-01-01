@@ -19,7 +19,7 @@ STEPS = [
     {"name": "Servieren", "description": "Heiß servieren."},
 ]
 SOURCE = {
-    "id": 9, "name": "Suppe", "nutrients": [{"name": "calories", "unit": "kCal", "amount": 210.4}],
+    "id": 9, "name": "Suppe", "nutrients": [{"name": "Calories", "unit": "kCal", "amount": 210.4}],
     "servingSizes": [
         {"amount": 2, "steps": STEPS, "ingredients": []},
         {"amount": 6, "isDefault": True, "preparationTime": 10, "readyInTime": 25, "steps": STEPS,

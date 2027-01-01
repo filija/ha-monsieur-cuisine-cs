@@ -472,6 +472,44 @@
       "name": "Get the meal plan",
       "description": "Recipes planned for the next 30 days."
     },
+    "add_to_meal_plan": {
+      "name": "Add to the meal plan",
+      "description": "Plan a recipe for a day in the weekly planner. Read get_meal_plan first to avoid duplicates.",
+      "fields": {
+        "recipe_id": {
+          "name": "Recipe id",
+          "description": "Recipe ID, e.g. from search_recipes"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Day as YYYY-MM-DD, from today up to 4 weeks ahead"
+        }
+      }
+    },
+    "move_in_meal_plan": {
+      "name": "Move in the meal plan",
+      "description": "Move a planned recipe to another day.",
+      "fields": {
+        "entry_id": {
+          "name": "Entry id",
+          "description": "entry_id from get_meal_plan, not the recipe ID"
+        },
+        "date": {
+          "name": "Date",
+          "description": "Day as YYYY-MM-DD, from today up to 4 weeks ahead"
+        }
+      }
+    },
+    "remove_from_meal_plan": {
+      "name": "Remove from the meal plan",
+      "description": "Take a planned recipe off the weekly planner. The recipe itself stays.",
+      "fields": {
+        "entry_id": {
+          "name": "Entry id",
+          "description": "entry_id from get_meal_plan, not the recipe ID"
+        }
+      }
+    },
     "get_status": {
       "name": "Get the cooking status",
       "description": "What the machine is doing right now."

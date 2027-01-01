@@ -443,4 +443,39 @@ remove_favorite:
 get_profile:
 get_shopping_list:
 get_meal_plan:
+add_to_meal_plan:
+  fields:
+    recipe_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+      required: true
+    date:
+      selector:
+        text:
+      required: true
+move_in_meal_plan:
+  fields:
+    entry_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+      required: true
+    date:
+      selector:
+        text:
+      required: true
+remove_from_meal_plan:
+  fields:
+    entry_id:
+      selector:
+        number:
+          min: 0
+          max: 999999999
+          mode: box
+      required: true
 get_status:

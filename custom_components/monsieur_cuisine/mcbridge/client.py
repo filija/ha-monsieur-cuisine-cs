@@ -6,6 +6,7 @@ schonende Abstände zwischen den Aufrufen.
 from __future__ import annotations
 
 import asyncio
+from datetime import date
 import time
 import uuid
 from typing import Any, Awaitable, Callable, Iterable
@@ -235,3 +236,15 @@ class McClient:
 
     async def get_weekly_planner(self, start_ts: int, end_ts: int) -> Any:
         return await self._request("GET", f"api/v1/users/weeklyPlanner/detail/{start_ts}/{end_ts}")
+
+    # Planner writes as documented and tested by MarcelWepper/Monsieur-Cuisine-HA (MIT).
+    async def plan_recipe(self, recipe_id: int, day: date) -> None:
+        await self._request("POST", "api/v1/users/weeklyPlanner",
+                            json={"recipeId": recipe_id, "plannedTime": f"{day.isoformat()} 00:00:00"})
+
+    async def move_planned(self, entry_id: int, day: date) -> None:
+        await self._request("PATCH", "api/v1/users/weeklyPlanner", json=[
+            {"id": entry_id, "plannedTime": f"{day.isoformat()} 00:00:00", "status": True}])
+
+    async def remove_planned(self, entry_id: int) -> None:
+        await self._request("PATCH", "api/v1/users/weeklyPlanner", json=[{"id": entry_id, "status": False}])

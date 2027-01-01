@@ -77,3 +77,44 @@ async def test_setup_dialog_offers_czech(hass):
     flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"locale": "cs-CZ"})
     assert flow["step_id"] == "login"
     assert "Country=CZ" in flow["description_placeholders"]["login_url"]
+
+
+async def test_meal_plan_writes(hass, cloud):
+    from datetime import timedelta
+    from homeassistant.util import dt as dt_util
+
+    today = dt_util.now().date()
+    plan = [{"id": 5, "plannedTime": f"{today} 00:00:00", "recipe": {"name": "Suppe"}}]
+    sent = []
+
+    async def request(self, method, path, *, params=None, json=None, retry_auth=True, language=None):
+        if method == "POST" and path == "api/v1/users/weeklyPlanner":
+            sent.append(json)
+            plan.append({"id": 6, "plannedTime": json["plannedTime"], "recipe": {"name": "Vafle"}})
+        elif method == "PATCH":
+            sent.append(json)
+            for change in json:
+                row = next(r for r in plan if r["id"] == change["id"])
+                if change["status"]:
+                    row["plannedTime"] = change["plannedTime"]
+                else:
+                    plan.remove(row)
+        elif "weeklyPlanner/detail" in path:
+            return {"weeklyPlanner": [dict(r) for r in plan]}
+        return {}
+
+    day, later = str(today + timedelta(days=2)), str(today + timedelta(days=3))
+    with patch(CLIENT, request):
+        assert '"entry_id": 6' in str(await _tool(hass, "add_to_meal_plan", {"recipe_id": 9, "date": day})).replace("'", '"')
+        assert sent[-1] == {"recipeId": 9, "plannedTime": f"{day} 00:00:00"}
+        await _tool(hass, "move_in_meal_plan", {"entry_id": 6, "date": later})
+        assert sent[-1] == [{"id": 6, "plannedTime": f"{later} 00:00:00", "status": True}]
+        await _tool(hass, "remove_from_meal_plan", {"entry_id": 6})
+        assert sent[-1] == [{"id": 6, "status": False}] and [r["id"] for r in plan] == [5]
+        count = len(sent)
+        for name, args in (("remove_from_meal_plan", {"entry_id": 999}),
+                           ("add_to_meal_plan", {"recipe_id": 9, "date": str(today - timedelta(days=1))}),
+                           ("add_to_meal_plan", {"recipe_id": 9, "date": "zitra"})):
+            with pytest.raises(ServiceValidationError):
+                await hass.services.async_call("monsieur_cuisine", name, args, blocking=True, return_response=True)
+        assert len(sent) == count

@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import date, timedelta
 from ipaddress import ip_address
 import re
 import socket
@@ -24,6 +25,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_LOCALE, DATA_ACCOUNT, DATA_LIVE, DOMAIN, EVENT_RECIPE_SENT
 from .mcbridge import build_payload, from_html, from_schema_org
@@ -367,13 +369,59 @@ async def _shopping(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     return {"items": [{"item": e.summary, "done": e.ticked} for e in entries]}
 
 
-async def _planner(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+async def _meals(ctx: Ctx) -> list[dict[str, Any]]:
     account = ctx.data[DATA_ACCOUNT]
     await account.async_refresh()
     if not account.last_update_success:
         raise HomeAssistantError("Monsieur Cuisine: the weekly planner could not be read")
-    return {"meals": [{"date": e.day.isoformat(), "recipe": e.title}
-                      for e in planner_events(account.data.get("planner"))]}
+    return [{"entry_id": int(e.uid.removeprefix("wp:")), "date": e.day.isoformat(), "recipe": e.title}
+            for e in planner_events(account.data.get("planner"))]
+
+
+async def _planner(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    return {"meals": await _meals(ctx)}
+
+
+PLAN_DAYS = 28  # Inside the window _meals reads, so every entry stays visible.
+
+
+def _plan_day(text: str) -> date:
+    try:
+        day = date.fromisoformat(text)
+    except ValueError as err:
+        raise ValueError(f"{text} is not a date like 2027-01-31") from err
+    today = dt_util.now().date()
+    if not today <= day <= today + timedelta(days=PLAN_DAYS):
+        raise ValueError(f"The day must be between {today} and {today + timedelta(days=PLAN_DAYS)}")
+    return day
+
+
+async def _planned(ctx: Ctx, entry_id: int) -> dict[str, Any]:
+    for meal in await _meals(ctx):
+        if meal["entry_id"] == entry_id:
+            return meal
+    raise ValueError(f"There is no entry {entry_id} in the meal plan, read get_meal_plan first")
+
+
+async def _plan_add(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    day, before = _plan_day(args["date"]), {m["entry_id"] for m in await _meals(ctx)}
+    await ctx.client.plan_recipe(args["recipe_id"], day)
+    added = [m for m in await _meals(ctx) if m["entry_id"] not in before and m["date"] == day.isoformat()]
+    if not added:
+        raise HomeAssistantError("Monsieur Cuisine: the cloud accepted the recipe, but it is not in the meal plan")
+    return {"added": added[0]}
+
+
+async def _plan_move(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    day, meal = _plan_day(args["date"]), await _planned(ctx, args["entry_id"])
+    await ctx.client.move_planned(args["entry_id"], day)
+    return {"moved": meal, "meals": await _meals(ctx)}
+
+
+async def _plan_remove(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
+    meal = await _planned(ctx, args["entry_id"])
+    await ctx.client.remove_planned(args["entry_id"])
+    return {"removed": meal, "meals": await _meals(ctx)}
 
 
 async def _status(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
@@ -435,6 +483,9 @@ _TRANSLATION = {
     _opt("complexity_id", "ID from get_recipe_options"): _POSITIVE,
     _opt("dry_run", "Only return the preview, save nothing", default=True): vol.Coerce(bool),
 }
+
+_PLAN_DATE = {_req("date", "Day as YYYY-MM-DD, from today up to 4 weeks ahead"): str}
+_PLAN_ENTRY = {_req("entry_id", "entry_id from get_meal_plan, not the recipe ID"): _POSITIVE}
 
 _INGREDIENT = vol.Schema({
     _req("name", "Ingredient"): str,
@@ -541,6 +592,14 @@ ACTIONS = [
            {}, _shopping, read_only=True),
     Action("get_meal_plan", "Get the meal plan", "Recipes planned for the next 30 days.",
            {}, _planner, read_only=True),
+    Action("add_to_meal_plan", "Add to the meal plan",
+           "Plan a recipe for a day in the weekly planner. Read get_meal_plan first to avoid duplicates.",
+           {_req("recipe_id", "Recipe ID, e.g. from search_recipes"): _POSITIVE, **_PLAN_DATE}, _plan_add),
+    Action("move_in_meal_plan", "Move in the meal plan", "Move a planned recipe to another day.",
+           {**_PLAN_ENTRY, **_PLAN_DATE}, _plan_move),
+    Action("remove_from_meal_plan", "Remove from the meal plan",
+           "Take a planned recipe off the weekly planner. The recipe itself stays.",
+           _PLAN_ENTRY, _plan_remove, destructive=True),
     Action("get_status", "Get the cooking status", "What the machine is doing right now.",
            {}, _status, read_only=True),
 ]

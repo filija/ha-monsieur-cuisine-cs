@@ -95,8 +95,10 @@ def translated_payload(source: dict[str, Any], texts: dict[str, Any], locale: st
         else:
             notes.append(f"The source gives no {key}, 1 minute is entered.")
     for n in source.get("nutrients") or []:
-        if n.get("name") in _NUTRIENTS and isinstance(n.get("amount"), (int, float)):
-            fields[n["name"]] = round(n["amount"])
+        # The catalogue writes "Calories", own recipes "calories".
+        key = str(n.get("name") or "").lower()
+        if key in _NUTRIENTS and isinstance(n.get("amount"), (int, float)):
+            fields[key] = round(n["amount"])
 
     fields["ingredients"] = []
     for original, text in zip(ingredients, texts["ingredients"]):
