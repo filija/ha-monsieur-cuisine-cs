@@ -4,6 +4,11 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.8.1] – 2027-01-01
+### Fixed
+- A wish in the planner's own words ("něco s krevetama") is turned into search
+  words first, and only dishes that fulfil it are offered.
+
 ## [0.8.0] – 2027-01-01
 ### Added
 - Sidebar panel *Jídelníček*: pick a day and a meal, choose from up to three

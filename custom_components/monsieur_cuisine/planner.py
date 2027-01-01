@@ -23,13 +23,13 @@ from .mcbridge.account import plan_date
 from .mcbridge.authoring import recipe_summary
 from .mcbridge.locales import options
 from .mcbridge.suggest import (
-    AUDIENCES, SLOTS, WISHES, brief, pick_prompt, read_picks, read_translation, searches, shortlist,
-    translation_prompt,
+    AUDIENCES, SLOTS, WISHES, brief, pick_prompt, read_picks, read_terms, read_translation, searches,
+    shortlist, terms_prompt, translation_prompt,
 )
 
 _LOGGER = logging.getLogger(__name__)
 PANEL, ELEMENT, STATIC = "jidelnicek", "monsieur-planner", "/monsieur_cuisine_static"
-VERSION = "0.8.0"
+VERSION = "0.8.1"
 DATA_PLANNER = f"{DOMAIN}_planner"
 MAX_OFFERS = 200
 
@@ -110,7 +110,14 @@ async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     actions._plan_day(args["date"])
     planned = [m["recipe"].strip() for m in await actions._meals(ctx)]
     found: list[dict[str, Any]] = []
-    for query, language in searches(args["wish"], args["text"].strip(), ctx.locale, rng):
+    text = args["text"].strip()
+    if text:
+        # Only the wish itself: filling up with other dishes would ignore it.
+        queries = read_terms(await _ask(ctx.hass, "Jídelníček: hledání", terms_prompt(args["wish"], text)), ctx.locale)
+        queries = queries or [(text, ctx.locale)]
+    else:
+        queries = searches(args["wish"], ctx.locale, rng)
+    for query, language in queries:
         result = await actions._search(ctx, {"query": query, "page": 1, "smart_only": True, "language": language})
         found += [{**r, "language": language} for r in result["recipes"]]
     chosen = shortlist(found, set(args["exclude"]), {n.lower() for n in planned}, ctx.locale, rng)
@@ -120,7 +127,7 @@ async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     candidates = [brief(r, await actions._get_recipe(ctx, {"recipe_id": r["id"], "language": r["language"]}))
                   for r in chosen]
     prompt = pick_prompt(candidates, profile=store.data["profile"], slot=args["slot"], audience=args["audience"],
-                         wish=args["wish"], text=args["text"], planned=planned,
+                         wish=args["wish"], text=text, planned=planned,
                          today=dt_util.now().date().isoformat())
     picks = read_picks(await _ask(ctx.hass, "Jídelníček: výběr", prompt), candidates)
     out = []

@@ -33,6 +33,7 @@ async def world(hass, hass_ws_client, hass_read_only_access_token):
                 else:
                     state["plan"].remove(row)
         elif "search" in path:
+            state.setdefault("searched", []).append((str(params), language))
             rid = 9 if language == "de-DE" else 20
             return {"recipes": [{"id": rid, "name": f"Rezept {rid}", "source": "official",
                                  "thumbnail": {"landscape": "https://example.com/a.jpg"}}]}
@@ -54,6 +55,8 @@ async def world(hass, hass_ws_client, hass_read_only_access_token):
 
     async def ai(call):
         state["prompts"].append(call.data["instructions"])
+        if "hledaná slova" in call.data["instructions"]:
+            return {"data": '{"cs": ["krevety"], "de": ["Garnelen"]}'}
         if "Vyber 3" in call.data["instructions"]:
             return {"data": json.dumps({"picks": [{"id": i, "name": f"Jídlo {i}", "changes": ["bez mléka"]}
                                                   for i in state["picks"]]})}
@@ -105,6 +108,13 @@ async def test_suggest_and_confirm(world):
     week = (await world["call"]("get"))["result"]
     meal = next(m for m in week["meals"] if m["recipe_id"] == 20)
     assert (meal["slot"], meal["changes"], week["skipped"]) == ("vecere", ["bez mléka"], [])
+
+
+async def test_own_words_search_only_for_the_wish(world):
+    assert (await _suggest(world, wish="prekvap", text="něco s krevetama"))["success"]
+    assert [language for _, language in world["searched"]] == ["cs-CZ", "de-DE"]
+    assert "krevety" in world["searched"][0][0] and "Garnelen" in world["searched"][1][0]
+    assert "něco s krevetama" in world["prompts"][1] and "musí splnit" in world["prompts"][1]
 
 
 async def test_german_recipe_is_translated_once(world):

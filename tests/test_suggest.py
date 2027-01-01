@@ -8,7 +8,7 @@ import pytest
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "custom_components" / "monsieur_cuisine"))
 
-from mcbridge.suggest import WISHES, parse_json, pick_prompt, proven, read_picks, searches, shortlist  # noqa: E402
+from mcbridge.suggest import WISHES, parse_json, pick_prompt, proven, read_picks, read_terms, searches, shortlist  # noqa: E402
 
 
 def recipe(i, lang="cs-CZ", **kw):
@@ -33,8 +33,13 @@ def test_shortlist_mixes_languages_and_excludes():
 
 def test_searches():
     for wish in WISHES:
-        assert len(searches(wish, "", "cs-CZ", random.Random(1))) == 3
-    assert searches("ryba", "lasagne", "cs-CZ", random.Random(1))[0] == ("lasagne", "cs-CZ")
+        assert len(searches(wish, "cs-CZ", random.Random(1))) == 3
+
+
+def test_wish_becomes_search_words():
+    answer = '{"cs": ["krevety", " ", 5, "krevetami"], "de": ["Garnelen", "Shrimps", "Scampi"]}'
+    assert read_terms(answer, "cs-CZ") == [("krevety", "cs-CZ"), ("Garnelen", "de-DE"), ("Shrimps", "de-DE")]
+    assert read_terms('{"cs": "krevety"}', "cs-CZ") == []
 
 
 def test_picks_are_limited_to_candidates():
