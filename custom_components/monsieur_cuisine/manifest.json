@@ -13,7 +13,7 @@
   "dependencies": [
     "llm"
   ],
-  "documentation": "https://github.com/artpi/ha-monsieur-cuisine",
+  "documentation": "https://github.com/filija/ha-monsieur-cuisine-cs",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "requirements": [
