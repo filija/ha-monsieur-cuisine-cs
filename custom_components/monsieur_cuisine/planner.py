@@ -6,6 +6,7 @@ from functools import wraps
 import logging
 from pathlib import Path
 import random
+import uuid
 from typing import Any
 
 import voluptuous as vol
@@ -23,13 +24,13 @@ from .mcbridge.account import plan_date
 from .mcbridge.authoring import recipe_summary
 from .mcbridge.locales import options
 from .mcbridge.suggest import (
-    AUDIENCES, SLOTS, WISHES, brief, pick_prompt, read_picks, read_terms, read_translation, searches,
+    AUDIENCES, SLOTS, WISHES, brief, eaters, pick_prompt, read_picks, read_terms, read_translation, searches,
     shortlist, terms_prompt, translation_prompt,
 )
 
 _LOGGER = logging.getLogger(__name__)
 PANEL, ELEMENT, STATIC = "jidelnicek", "monsieur-planner", "/monsieur_cuisine_static"
-VERSION = "0.8.1"
+VERSION = "0.9.0"
 DATA_PLANNER = f"{DOMAIN}_planner"
 MAX_OFFERS = 200
 
@@ -39,7 +40,7 @@ class PlannerData:
 
     def __init__(self, hass: HomeAssistant) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.planner")
-        self.data: dict[str, Any] = {"profile": "", "entries": {}, "skipped": [], "translated": {}}
+        self.data: dict[str, Any] = {"profile": "", "people": [], "entries": {}, "skipped": [], "translated": {}}
         # Recipes offered since the start; only these can be confirmed.
         self.offers: dict[int, dict[str, Any]] = {}
 
@@ -77,6 +78,21 @@ async def _ask(hass: HomeAssistant, name: str, prompt: str) -> str:
     return str((result or {}).get("data") or "")
 
 
+def _eating(store: PlannerData, args: dict[str, Any]) -> list[dict[str, Any]]:
+    """The ticked people; empty only while nobody is entered."""
+    chosen = [p for p in store.data["people"] if p["id"] in args["people"]]
+    if store.data["people"] and not chosen:
+        raise ValueError("Zaškrtni aspoň jednoho, kdo bude jíst")
+    return chosen
+
+
+def _label(store: PlannerData, args: dict[str, Any], chosen: list[dict[str, Any]]) -> str:
+    """Who eats, for the week's overview; nothing when it is everybody."""
+    if not chosen:
+        return "jen dospělí" if args["audience"] == "dospeli" else ""
+    return "" if len(chosen) == len(store.data["people"]) else ", ".join(p["name"] for p in chosen)
+
+
 # --- What the commands do ----------------------------------------------------
 
 async def _week(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
@@ -93,7 +109,8 @@ async def _week(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
                       "image_url": recipe.get("image_url") or extra.get("image_url"),
                       "minutes": recipe.get("ready_minutes") or extra.get("minutes"),
                       "slot": extra.get("slot"), "changes": extra.get("changes") or [],
-                      "warning": extra.get("warning") or "", "audience": extra.get("audience")})
+                      "warning": extra.get("warning") or "",
+                      "who": extra.get("who") or ("jen dospělí" if extra.get("audience") == "dospeli" else "")})
     known = {str(m["entry_id"]) for m in meals}
     entries = {k: v for k, v in store.data["entries"].items() if k in known}
     skipped = [s for s in store.data["skipped"] if s[:10] >= today]
@@ -101,13 +118,18 @@ async def _week(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
         store.data.update(entries=entries, skipped=skipped)
         await store.async_save()
     return {"today": today, "days": actions.PLAN_DAYS, "meals": meals, "skipped": skipped,
-            "profile": store.data["profile"], "ai": _ai_entity(ctx.hass) is not None,
+            "profile": store.data["profile"], "people": store.data["people"], "ai": _ai_entity(ctx.hass) is not None,
             "wishes": [{"id": k, "label": v[0]} for k, v in WISHES.items()]}
 
 
 async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     store, rng = _planner(ctx.hass), random.Random()
     actions._plan_day(args["date"])
+    today, chosen_people = dt_util.now().date(), _eating(store, args)
+    audience = AUDIENCES[args["audience"]]
+    if chosen_people:
+        audience = f"{', '.join(p['name'] for p in chosen_people)} (počet: {len(chosen_people)})"
+    profile = "\n\n".join(t for t in (eaters(chosen_people, today), store.data["profile"]) if t)
     planned = [m["recipe"].strip() for m in await actions._meals(ctx)]
     found: list[dict[str, Any]] = []
     text = args["text"].strip()
@@ -126,9 +148,9 @@ async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     by_id = {r["id"]: r for r in chosen}
     candidates = [brief(r, await actions._get_recipe(ctx, {"recipe_id": r["id"], "language": r["language"]}))
                   for r in chosen]
-    prompt = pick_prompt(candidates, profile=store.data["profile"], slot=args["slot"], audience=args["audience"],
+    prompt = pick_prompt(candidates, profile=profile, slot=args["slot"], audience=audience,
                          wish=args["wish"], text=text, planned=planned,
-                         today=dt_util.now().date().isoformat())
+                         today=today.isoformat())
     picks = read_picks(await _ask(ctx.hass, "Jídelníček: výběr", prompt), candidates)
     out = []
     for pick in picks:
@@ -140,7 +162,7 @@ async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
                   "translate": recipe["language"] != ctx.locale}
         store.offer(option)
         out.append(option)
-    return {"options": out, "checked": bool(store.data["profile"])}
+    return {"options": out, "checked": bool(store.data["profile"] or any(p["notes"] for p in chosen_people))}
 
 
 _BY_NAME: dict[str, Action] = {a.name: a for a in actions.ACTIONS}
@@ -193,12 +215,13 @@ async def _confirm(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     actions._plan_day(args["date"])
     if not (option := store.offers.get(args["recipe_id"])):
         raise ValueError("Návrh už neplatí, nech si navrhnout znovu")
+    who = _label(store, args, _eating(store, args))
     recipe_id, notes = option["id"], []
     if option["translate"]:
         recipe_id, notes = await _translated(ctx, option, args["slot"])
     added = (await _do(ctx, "add_to_meal_plan", {"recipe_id": recipe_id, "date": args["date"]}))["added"]
     store.data["entries"][str(added["entry_id"])] = {
-        "slot": args["slot"], "audience": args["audience"], "name": option["name"], "minutes": option["minutes"],
+        "slot": args["slot"], "who": who, "name": option["name"], "minutes": option["minutes"],
         "image_url": option["image_url"], "changes": option["changes"], "warning": option["warning"]}
     key = f"{args['date']}|{args['slot']}"
     store.data["skipped"] = [s for s in store.data["skipped"] if s != key]
@@ -232,7 +255,13 @@ async def _skip(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 
 async def _profile(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     store = _planner(ctx.hass)
-    store.data["profile"] = args["text"].strip()
+    people = []
+    for person in args["people"]:
+        if person["born"] and dt_util.parse_date(person["born"]) is None:
+            raise ValueError(f"{person['name']}: datum narození není platné")
+        people.append({"id": person["id"] or uuid.uuid4().hex, "name": person["name"].strip(),
+                       "born": person["born"], "notes": person["notes"].strip()})
+    store.data.update(profile=args["text"].strip(), people=people)
     await store.async_save()
     return {}
 
@@ -240,19 +269,28 @@ async def _profile(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
 # --- Registration ------------------------------------------------------------
 
 _DATE, _ID = vol.All(str, vol.Length(min=10, max=10)), vol.All(int, vol.Range(min=1))
-_SLOT, _AUDIENCE = vol.In(list(SLOTS)), vol.In(list(AUDIENCES))
+_SLOT = vol.In(list(SLOTS))
+_WHO = {vol.Optional("audience", default="rodina"): vol.In(list(AUDIENCES)),
+        vol.Optional("people", default=[]): vol.All([str], vol.Length(max=12))}
+_PERSON = vol.Schema({
+    vol.Optional("id", default=""): vol.All(str, vol.Length(max=40)),
+    vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=40)),
+    vol.Optional("born", default=""): vol.All(str, vol.Length(max=10)),
+    vol.Optional("notes", default=""): vol.All(str, vol.Length(max=3000)),
+})
 _COMMANDS: dict[str, tuple[Callable[[Ctx, dict[str, Any]], Awaitable[dict[str, Any]]], dict[Any, Any]]] = {
     "get": (_week, {}),
     "suggest": (_suggest, {vol.Required("date"): _DATE, vol.Required("slot"): _SLOT,
-                           vol.Required("audience"): _AUDIENCE, vol.Required("wish"): vol.In(list(WISHES)),
+                           **_WHO, vol.Required("wish"): vol.In(list(WISHES)),
                            vol.Optional("text", default=""): vol.All(str, vol.Length(max=80)),
                            vol.Optional("exclude", default=[]): vol.All([_ID], vol.Length(max=100))}),
     "confirm": (_confirm, {vol.Required("recipe_id"): _ID, vol.Required("date"): _DATE,
-                           vol.Required("slot"): _SLOT, vol.Required("audience"): _AUDIENCE}),
+                           vol.Required("slot"): _SLOT, **_WHO}),
     "change": (_change, {vol.Required("entry_id"): _ID, vol.Required("date"): _DATE, vol.Required("slot"): _SLOT}),
     "remove": (_remove, {vol.Required("entry_ids"): vol.All([_ID], vol.Length(min=1, max=60))}),
     "skip": (_skip, {vol.Required("date"): _DATE, vol.Required("slot"): _SLOT, vol.Required("skip"): bool}),
-    "profile": (_profile, {vol.Required("text"): vol.All(str, vol.Length(max=8000))}),
+    "profile": (_profile, {vol.Required("text"): vol.All(str, vol.Length(max=8000)),
+                           vol.Optional("people", default=[]): vol.All([_PERSON], vol.Length(max=12))}),
 }
 
 

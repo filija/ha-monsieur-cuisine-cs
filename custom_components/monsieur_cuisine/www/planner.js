@@ -18,6 +18,19 @@ const el = (tag, props = {}, ...kids) => {
 const picture = (url, cls) => (/^https:\/\//.test(url || "")
   ? el("img", { class: cls, src: url, alt: "", loading: "lazy", referrerpolicy: "no-referrer" })
   : el("div", { class: cls }));
+// "TÁTA (33)" followed by "- …" lines is a person, unless the heading speaks of rules for all.
+const splitPeople = (text) => {
+  const people = [], common = [];
+  for (const block of text.split(/\n\s*\n/)) {
+    const [head, ...lines] = block.trim().split("\n");
+    const person = lines.length && !/^\s*[-#]/.test(head) && lines.every((l) => /^\s*-/.test(l))
+      && !/^(když|zvyklosti|společn|pravidla|bezpečnost|styl)/i.test(head);
+    if (person) people.push({ id: "", name: head.replace(/\s*\(.*$|:$/, "").toLowerCase().replace(/^./, (c) => c.toUpperCase()).slice(0, 40),
+      born: "", notes: lines.join("\n") + (/\((.*)\)/.test(head) ? `\n- Věk: ${head.match(/\((.*)\)/)[1]}` : "") });
+    else if (block.trim()) common.push(block.trim());
+  }
+  return { people, text: common.join("\n\n") };
+};
 const addDays = (iso, n) => {
   const d = new Date(`${iso}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
@@ -54,6 +67,9 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px 48px; }
 .danger { border: 1px solid var(--error-color); color: var(--error-color); padding: 0 14px; }
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 14px; }
 .chip { border: 1px solid var(--divider-color); padding: 0 14px; border-radius: 22px; }
+.person { border: 1px solid var(--divider-color); border-radius: 14px; padding: 12px; margin: 10px 0; display: grid; gap: 8px; }
+.person textarea { min-height: 110px; }
+.common { min-height: 150px; }
 .chip[aria-pressed=true] { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
 .back { position: fixed; inset: 0; z-index: 9; background: rgba(0,0,0,.5); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { width: 100%; max-width: 640px; max-height: 92vh; overflow: auto; background: var(--card-background-color);
@@ -69,7 +85,6 @@ main { max-width: 720px; margin: 0 auto; padding: 12px 12px 48px; }
 ul { margin: 6px 0; padding-left: 20px; }
 input, textarea { width: 100%; font: inherit; font-size: 16px; color: inherit; padding: 10px; border-radius: 10px;
   border: 1px solid var(--divider-color); background: var(--primary-background-color); }
-textarea { min-height: 45vh; }
 a { color: var(--primary-color); }
 @media (min-width: 700px) { .back { align-items: center; } .sheet { border-radius: 20px; } }
 `;
@@ -92,7 +107,7 @@ class MonsieurPlanner extends HTMLElement {
   }
 
   connectedCallback() {
-    this._key = (e) => { if (e.key === "Escape" && this.sheet && !this.sheet.busy) this.close(); };
+    this._key = (e) => { if (e.key === "Escape" && this.sheet && !this.sheet.busy && !this.sheet.dirty) this.close(); };
     window.addEventListener("keydown", this._key);
   }
 
@@ -139,7 +154,7 @@ class MonsieurPlanner extends HTMLElement {
         this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })) }, "☰"),
       el("h1", {}, "Jídelníček"),
       this.data && el("button", { class: "icon", "aria-label": "O rodině",
-        onclick: () => { this.sheet = { kind: "profile", text: this.data.profile }; this.draw(); } }, "⚙"));
+        onclick: () => this.openProfile() }, "⚙"));
   }
 
   main() {
@@ -150,8 +165,8 @@ class MonsieurPlanner extends HTMLElement {
     return el("main", {},
       this.error && el("div", { class: "error" }, this.error),
       !this.data.ai && el("div", { class: "warn" }, "Chybí AI úloha (Anthropic → Claude AI Task), návrhy nepůjdou."),
-      !this.data.profile && el("div", { class: "warn" }, "Zatím nevím nic o rodině, návrhy se nekontrolují na diety ani věk dětí. ",
-        el("button", { class: "ghost", onclick: () => { this.sheet = { kind: "profile", text: "" }; this.draw(); } }, "Doplnit")),
+      !this.data.profile && !this.data.people.length && el("div", { class: "warn" }, "Zatím nevím nic o rodině, návrhy se nekontrolují na diety ani věk dětí. ",
+        el("button", { class: "ghost", onclick: () => this.openProfile() }, "Doplnit")),
       el("div", { class: "nav" },
         el("button", { class: "icon", "aria-label": "Předchozí týden", disabled: this.page === 0, onclick: () => { this.page--; this.draw(); } }, "‹"),
         el("strong", {}, `${shortDate(days[0])} – ${shortDate(days[days.length - 1])}`),
@@ -180,14 +195,14 @@ class MonsieurPlanner extends HTMLElement {
       picture(m.image_url, "thumb"),
       el("span", { class: "grow" }, el("div", {}, m.name),
         el("div", { class: "small" }, [m.slot ? SLOTS[m.slot] : "Bez určení", m.minutes && `${m.minutes} min`,
-          m.audience === "dospeli" && "jen dospělí", (m.changes.length || m.warning) && "⚠ úpravy"].filter(Boolean).join(" · "))));
+          m.who, (m.changes.length || m.warning) && "⚠ úpravy"].filter(Boolean).join(" · "))));
   }
 
   overlay() {
     const s = this.sheet;
     const body = { suggest: () => this.suggestSheet(s), meal: () => this.mealSheet(s), profile: () => this.profileSheet(s),
       clear: () => this.clearSheet(s) }[s.kind]();
-    return el("div", { class: "back", onclick: (e) => { if (e.target === e.currentTarget && !s.busy) this.close(); } },
+    return el("div", { class: "back", onclick: (e) => { if (e.target === e.currentTarget && !s.busy && !s.dirty) this.close(); } },
       el("div", { class: "sheet", role: "dialog", "aria-modal": "true" }, body,
         s.error && el("div", { class: "error", role: "alert" }, s.error),
         s.busy && el("p", { role: "status" }, s.busy)));
@@ -198,8 +213,14 @@ class MonsieurPlanner extends HTMLElement {
       el("button", { class: "icon", "aria-label": "Zavřít", disabled: this.sheet.busy, onclick: () => this.close() }, "✕"));
   }
 
+  openProfile() {
+    this.sheet = { kind: "profile", text: this.data.profile, people: this.data.people.map((p) => ({ ...p })) };
+    this.draw();
+  }
+
   openSuggest(date, slot) {
-    this.sheet = { kind: "suggest", date, slot, wish: "prekvap", audience: "rodina", text: "", options: null, seen: [] };
+    this.sheet = { kind: "suggest", date, slot, wish: "prekvap", audience: "rodina", text: "", options: null, seen: [],
+      people: this.data.people.map((p) => p.id) };
     this.draw();
   }
 
@@ -219,9 +240,20 @@ class MonsieurPlanner extends HTMLElement {
       onclick: () => { s[key] = id; if (key !== "slot") s.options = null; this.draw(); } }, label)));
   }
 
+  who(s) {
+    if (!this.data.people.length) return this.chips(s, "audience", [["rodina", "Celá rodina"], ["dospeli", "Jen dospělí"]]);
+    return el("div", { class: "chips" }, this.data.people.map((p) => el("button", {
+      class: "chip", "aria-pressed": String(s.people.includes(p.id)), disabled: s.busy,
+      onclick: () => {
+        s.people = s.people.includes(p.id) ? s.people.filter((id) => id !== p.id) : [...s.people, p.id];
+        // Offers were checked for other people.
+        s.options = null; s.seen = []; this.draw();
+      } }, s.people.includes(p.id) ? `✓ ${p.name}` : p.name)));
+  }
+
   find(s) {
     return this.run("Hledám a kontroluji recepty, chvilku to trvá…", async () => {
-      const result = await this.ws("suggest", { date: s.date, slot: s.slot, audience: s.audience, wish: s.wish,
+      const result = await this.ws("suggest", { date: s.date, slot: s.slot, audience: s.audience, people: s.people, wish: s.wish,
         text: s.text.trim(), exclude: s.seen.slice(-100) });
       s.options = result.options;
       s.checked = result.checked;
@@ -233,8 +265,8 @@ class MonsieurPlanner extends HTMLElement {
     return [
       this.title(`${SLOTS[s.slot]}, ${dayName(s.date)} ${shortDate(s.date)}`, this.walk && `Zbývá dnů: ${this.walk.length}`),
       this.chips(s, "slot", Object.entries(SLOTS)),
-      el("div", { class: "small" }, "Pro koho"),
-      this.chips(s, "audience", [["rodina", "Celá rodina"], ["dospeli", "Jen dospělí"]]),
+      el("div", { class: "small" }, "Kdo bude jíst"),
+      this.who(s),
       el("div", { class: "small" }, "Na co je chuť"),
       this.chips(s, "wish", this.data.wishes.map((w) => [w.id, w.label])),
       el("input", { type: "text", maxlength: 80, value: s.text, disabled: s.busy, "aria-label": "Vlastní přání",
@@ -243,7 +275,7 @@ class MonsieurPlanner extends HTMLElement {
       s.options && !s.options.length && el("p", {}, s.text.trim() ? `Na přání „${s.text.trim()}“ jsem nic dalšího vhodného nenašla. Zkus ho napsat jinak nebo obecněji.` : "Nic vhodného jsem nenašla. Zkus jinou chuť."),
       (s.options || []).map((o) => this.option(s, o)),
       el("div", { class: "row", style: "margin-top:12px" },
-        el("button", { class: s.options?.length ? "ghost" : "primary", disabled: s.busy, onclick: () => this.find(s) },
+        el("button", { class: s.options?.length ? "ghost" : "primary", disabled: s.busy || (this.data.people.length > 0 && !s.people.length), onclick: () => this.find(s) },
           s.options ? "Jiné návrhy" : "Navrhnout"),
         el("button", { class: "ghost", disabled: s.busy, onclick: () => this.skip(s) },
           this.skipped(s.date, s.slot) ? "Zrušit vynechání" : "Vynechat")),
@@ -270,7 +302,7 @@ class MonsieurPlanner extends HTMLElement {
 
   confirm(s, o) {
     return this.run(o.translate ? "Překládám a ukládám do robota, může to trvat i minutu…" : "Zapisuji do jídelníčku…", async () => {
-      const result = await this.ws("confirm", { recipe_id: o.id, date: s.date, slot: s.slot, audience: s.audience });
+      const result = await this.ws("confirm", { recipe_id: o.id, date: s.date, slot: s.slot, audience: s.audience, people: s.people });
       await this.load();
       if (result.notes.length) {
         this.walk = null;
@@ -318,11 +350,31 @@ class MonsieurPlanner extends HTMLElement {
   }
 
   profileSheet(s) {
-    return [this.title("O rodině", "Alergie, diety, věk dětí, co máte a nemáte rádi"),
-      el("textarea", { maxlength: 8000, value: s.text, disabled: s.busy, "aria-label": "O rodině", oninput: (e) => { s.text = e.target.value; } }),
-      el("p", { class: "small" }, "Text se při každém návrhu posílá AI. Kontrola je pomůcka, u alergií vždy čti etiketu."),
+    const edit = (obj, key) => (e) => { obj[key] = e.target.value; s.dirty = true; };
+    const split = !s.people.length && splitPeople(s.text);
+    return [this.title("O rodině", "Kdo u vás jí a na co dát pozor"),
+      split && split.people.length > 0 && el("div", { class: "warn" }, `V textu vidím osoby: ${split.people.map((p) => p.name).join(", ")}. `,
+        el("button", { class: "ghost", disabled: s.busy, onclick: () => { Object.assign(s, split, { dirty: true }); this.draw(); } }, "Rozdělit na osoby")),
+      s.people.map((p, i) => el("div", { class: "person" },
+        el("input", { type: "text", maxlength: 40, value: p.name, disabled: s.busy, placeholder: "Jméno", "aria-label": "Jméno", oninput: edit(p, "name") }),
+        el("label", { class: "small" }, "Datum narození (hlavně u dětí)",
+          el("input", { type: "date", max: this.data.today, value: p.born, disabled: s.busy, onchange: (e) => {
+            p.born = e.target.value; s.dirty = true;
+            // The age from the old text would go stale next to the date.
+            if (p.born) p.notes = p.notes.replace(/\n?- Věk: .*$/, "");
+            this.draw(); } })),
+        el("textarea", { maxlength: 3000, value: p.notes, disabled: s.busy, "aria-label": `Poznámky: ${p.name}`,
+          placeholder: "Alergie, diety, co má a nemá rád", oninput: edit(p, "notes") }),
+        el("button", { class: "danger", disabled: s.busy, onclick: () => { s.people.splice(i, 1); s.dirty = true; this.draw(); } }, "Odebrat osobu"))),
+      el("button", { class: "ghost", disabled: s.busy || s.people.length >= 12, onclick: () => {
+        s.people.push({ id: "", name: "", born: "", notes: "" }); s.dirty = true; this.draw(); } }, "+ Přidat osobu"),
+      el("div", { class: "small", style: "margin-top:16px" }, "Společné pro všechny: pravidla pro děti, zvyklosti, rozpočet"),
+      el("textarea", { class: "common", maxlength: 8000, value: s.text, disabled: s.busy, "aria-label": "Společné", oninput: edit(s, "text") }),
+      el("p", { class: "small" }, "AI dostane jen údaje těch, které u jídla zaškrtneš, a místo data narození věk. Kontrola je pomůcka, u alergií vždy čti etiketu."),
       el("button", { class: "primary", disabled: s.busy, onclick: () => this.run("Ukládám…", async () => {
-        await this.ws("profile", { text: s.text }); await this.load(); this.close(); }) }, "Uložit")];
+        if (s.people.some((p) => !p.name.trim())) throw new Error("U každé osoby vyplň jméno.");
+        await this.ws("profile", { text: s.text, people: s.people.map(({ id, name, born, notes }) => ({ id, name, born, notes })) });
+        await this.load(); this.close(); }) }, "Uložit")];
   }
 }
 if (!customElements.get("monsieur-planner")) customElements.define("monsieur-planner", MonsieurPlanner);

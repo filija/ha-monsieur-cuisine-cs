@@ -1,5 +1,6 @@
 """Choosing dishes for the planner screen."""
 import json
+from datetime import date
 import random
 import sys
 from pathlib import Path
@@ -8,7 +9,7 @@ import pytest
 
 sys.path.append(str(Path(__file__).resolve().parents[1] / "custom_components" / "monsieur_cuisine"))
 
-from mcbridge.suggest import WISHES, parse_json, pick_prompt, proven, read_picks, read_terms, searches, shortlist  # noqa: E402
+from mcbridge.suggest import WISHES, parse_json, age, eaters, pick_prompt, proven, read_picks, read_terms, searches, shortlist  # noqa: E402
 
 
 def recipe(i, lang="cs-CZ", **kw):
@@ -57,6 +58,15 @@ def test_bad_answers(text):
 
 
 def test_prompt_holds_the_family_rules():
-    text = pick_prompt([{"id": 1}], profile="bez ořechů", slot="obed", audience="rodina", wish="ryba", text="",
+    text = pick_prompt([{"id": 1}], profile="bez ořechů", slot="obed", audience="Táta, Ema (počet: 2)", wish="ryba", text="",
                        planned=["Suppe"], today="2027-01-01")
-    assert "bez ořechů" in text and "Suppe" in text and "včetně dětí" in text
+    assert "bez ořechů" in text and "Suppe" in text and "Ema" in text
+
+
+def test_ages():
+    today = date(2027, 1, 1)
+    assert age("2025-07-02", today) == "1 let a 5 měsíců"
+    assert age("2025-07-01", today) == "1 let a 6 měsíců"
+    assert age("1993-05-01", today) == "33 let"
+    text = eaters([{"name": "Ema", "born": "2025-07-01", "notes": "bez medu"}, {"name": "Táta"}], today)
+    assert "2025" not in text and "bez medu" in text and "bez omezení" in text

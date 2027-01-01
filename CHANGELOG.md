@@ -4,6 +4,12 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.9.0] – 2027-01-01
+### Added
+- People are entered one by one (name, date of birth, notes) and ticked for each
+  meal. Only the notes of those who eat are sent to the AI, a date of birth as an age.
+- An existing family text can be split into people with one button.
+
 ## [0.8.1] – 2027-01-01
 ### Fixed
 - A wish in the planner's own words ("něco s krevetama") is turned into search

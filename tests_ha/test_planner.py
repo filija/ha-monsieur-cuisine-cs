@@ -110,6 +110,25 @@ async def test_suggest_and_confirm(world):
     assert (meal["slot"], meal["changes"], week["skipped"]) == ("vecere", ["bez mléka"], [])
 
 
+async def test_only_ticked_people_are_told(world):
+    people = [{"name": "Táta", "notes": "bez laktózy"}, {"name": "Ema", "born": "2025-07-01", "notes": "tajné-dítě"}]
+    assert (await world["call"]("profile", text="šetříme", people=people))["success"]
+    saved = (await world["call"]("get"))["result"]["people"]
+    assert all(p["id"] for p in saved)
+    assert not (await _suggest(world))["success"], "somebody must eat"
+    assert (await _suggest(world, people=[saved[0]["id"]]))["result"]["checked"]
+    prompt = world["prompts"][-1]
+    assert "bez laktózy" in prompt and "šetříme" in prompt and "tajné-dítě" not in prompt and "Ema" not in prompt
+    args = {"recipe_id": 20, "date": world["day"], "slot": "vecere"}
+    assert (await world["call"]("confirm", people=[saved[0]["id"]], **args))["success"]
+    week = (await world["call"]("get"))["result"]
+    assert next(m for m in week["meals"] if m["recipe_id"] == 20)["who"] == "Táta"
+    await _suggest(world, people=[p["id"] for p in saved])
+    assert "tajné-dítě" in world["prompts"][-1] and "2025-07-01" not in world["prompts"][-1]
+    bad = await world["call"]("profile", text="", people=[{"name": "X", "born": "2025-13-01"}])
+    assert not bad["success"] and len((await world["call"]("get"))["result"]["people"]) == 2
+
+
 async def test_own_words_search_only_for_the_wish(world):
     assert (await _suggest(world, wish="prekvap", text="něco s krevetama"))["success"]
     assert [language for _, language in world["searched"]] == ["cs-CZ", "de-DE"]
