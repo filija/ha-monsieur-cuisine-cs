@@ -30,7 +30,7 @@ from .mcbridge.suggest import (
 
 _LOGGER = logging.getLogger(__name__)
 PANEL, ELEMENT, STATIC = "jidelnicek", "monsieur-planner", "/monsieur_cuisine_static"
-VERSION = "0.9.0"
+VERSION = "0.9.1"
 DATA_PLANNER = f"{DOMAIN}_planner"
 MAX_OFFERS = 200
 
@@ -69,12 +69,25 @@ def _ai_entity(hass: HomeAssistant) -> str | None:
     return chosen if chosen in found else next(iter(found), None)
 
 
+class AnswerCut(HomeAssistantError):
+    """The AI ran out of the tokens its settings allow; thinking counts too."""
+
+    def __init__(self) -> None:
+        super().__init__("AI došel limit délky odpovědi. Zvyš ho v Nastavení → Zařízení a služby → Anthropic → "
+                         "AI Task → Překonfigurovat: Maximum tokenů na 16000.")
+
+
 async def _ask(hass: HomeAssistant, name: str, prompt: str) -> str:
     if not (entity := _ai_entity(hass)):
         raise HomeAssistantError("V Home Assistantu není žádná AI úloha (Anthropic → AI Task)")
-    result = await hass.services.async_call(
-        "ai_task", "generate_data", {"task_name": name, "instructions": prompt, "entity_id": entity},
-        blocking=True, return_response=True)
+    try:
+        result = await hass.services.async_call(
+            "ai_task", "generate_data", {"task_name": name, "instructions": prompt, "entity_id": entity},
+            blocking=True, return_response=True)
+    except HomeAssistantError as err:
+        if err.translation_key == "response_max_tokens" or "token limit" in str(err):
+            raise AnswerCut from err
+        raise
     return str((result or {}).get("data") or "")
 
 
@@ -148,10 +161,20 @@ async def _suggest(ctx: Ctx, args: dict[str, Any]) -> dict[str, Any]:
     by_id = {r["id"]: r for r in chosen}
     candidates = [brief(r, await actions._get_recipe(ctx, {"recipe_id": r["id"], "language": r["language"]}))
                   for r in chosen]
-    prompt = pick_prompt(candidates, profile=profile, slot=args["slot"], audience=audience,
-                         wish=args["wish"], text=text, planned=planned,
-                         today=today.isoformat())
-    picks = read_picks(await _ask(ctx.hass, "Jídelníček: výběr", prompt), candidates)
+
+    async def pick(some: list[dict[str, Any]]) -> str:
+        return await _ask(ctx.hass, "Jídelníček: výběr", pick_prompt(
+            some, profile=profile, slot=args["slot"], audience=audience, wish=args["wish"], text=text,
+            planned=planned, today=today.isoformat()))
+    try:
+        answer = await pick(candidates)
+    except AnswerCut:
+        # Half the recipes need about half the thinking.
+        if len(candidates) < 4:
+            raise
+        candidates = candidates[:len(candidates) // 2]
+        answer = await pick(candidates)
+    picks = read_picks(answer, candidates)
     out = []
     for pick in picks:
         recipe = by_id[pick["id"]]

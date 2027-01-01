@@ -123,8 +123,9 @@ Pravidla:
 - Vybírej jen podle těch, kdo teď jedí. Pravidla pro děti platí, jen když mezi nimi dítě je.
 - Zkontroluj suroviny proti údajům o rodině. Když jídlo nejde bezpečně ani po malé úpravě, nevybírej ho. Raději vrať méně než 3.
 - Nevybírej stejné jídlo ve dvou jazycích, přednost má česká verze.
-- "changes": krátké konkrétní úpravy, které je nutné nebo dobré udělat (záměna suroviny, porce pro děti před solením). Jinak prázdné.
-- "warning": co hlídat kvůli zdraví nebo věku dětí, jinak prázdný text.
+- "changes": nejvýš 3 krátké konkrétní úpravy, které je nutné nebo dobré udělat (záměna suroviny, porce pro děti před solením). Jinak prázdné.
+- "warning": co hlídat kvůli zdraví nebo věku dětí, jinak prázdný text. Nejvýš 20 slov.
+- Rozhoduj se rychle: stačí první 3 vhodné recepty, ostatní nerozebírej.
 - "name": název česky. "why": nejvýš 12 slov.
 
 Odpověz jen tímto JSON, bez dalšího textu:

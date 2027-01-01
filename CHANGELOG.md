@@ -4,6 +4,11 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.9.1] – 2027-01-01
+### Fixed
+- When the AI runs out of its token limit, the choice is retried with half the
+  recipes; if that fails too, the message says which setting to raise.
+
 ## [0.9.0] – 2027-01-01
 ### Added
 - People are entered one by one (name, date of birth, notes) and ticked for each

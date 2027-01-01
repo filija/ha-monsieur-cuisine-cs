@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import pytest
 from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -16,7 +17,7 @@ from test_runtime import CLIENT, tr
 async def world(hass, hass_ws_client, hass_read_only_access_token):
     today = dt_util.now().date()
     state = {"plan": [{"id": 5, "plannedTime": f"{today} 00:00:00", "recipe": {"id": 1, "name": "Suppe"}}],
-             "own": {}, "log": [], "prompts": [], "picks": [20, 9], "broken": 0}
+             "own": {}, "log": [], "prompts": [], "picks": [20, 9], "broken": 0, "cut": 0, "extra": 0}
 
     async def request(self, method, path, *, params=None, json=None, retry_auth=True, language=None):
         state["log"].append((method, path))
@@ -35,8 +36,9 @@ async def world(hass, hass_ws_client, hass_read_only_access_token):
         elif "search" in path:
             state.setdefault("searched", []).append((str(params), language))
             rid = 9 if language == "de-DE" else 20
-            return {"recipes": [{"id": rid, "name": f"Rezept {rid}", "source": "official",
-                                 "thumbnail": {"landscape": "https://example.com/a.jpg"}}]}
+            return {"recipes": [{"id": i, "name": f"Rezept {i}", "source": "official",
+                                 "thumbnail": {"landscape": "https://example.com/a.jpg"}}
+                                for i in range(rid, rid + 1 + state["extra"])]}
         elif path.startswith("api/v2/recipes/"):
             return {"recipe": {**tr.SOURCE, "id": int(path.rsplit("/", 1)[1])}}
         elif method == "POST" and path.endswith("user/recipes/"):
@@ -58,6 +60,9 @@ async def world(hass, hass_ws_client, hass_read_only_access_token):
         if "hledaná slova" in call.data["instructions"]:
             return {"data": '{"cs": ["krevety"], "de": ["Garnelen"]}'}
         if "Vyber 3" in call.data["instructions"]:
+            if state["cut"]:
+                state["cut"] -= 1
+                raise HomeAssistantError("Claude reached the output token limit before completing the response.")
             return {"data": json.dumps({"picks": [{"id": i, "name": f"Jídlo {i}", "changes": ["bez mléka"]}
                                                   for i in state["picks"]]})}
         if state["broken"]:
@@ -127,6 +132,16 @@ async def test_only_ticked_people_are_told(world):
     assert "tajné-dítě" in world["prompts"][-1] and "2025-07-01" not in world["prompts"][-1]
     bad = await world["call"]("profile", text="", people=[{"name": "X", "born": "2025-13-01"}])
     assert not bad["success"] and len((await world["call"]("get"))["result"]["people"]) == 2
+
+
+async def test_cut_answer_is_retried_with_fewer_recipes(world):
+    world.update(cut=1, extra=5, picks=list(range(9, 26)))
+    assert (await _suggest(world))["result"]["options"]
+    first, second = (json.loads(p.split("Kandidáti:\n")[1]) for p in world["prompts"])
+    assert len(first) == 8 and second == first[:4]
+    world["cut"] = 2
+    failed = await _suggest(world)
+    assert not failed["success"] and "16000" in failed["error"]["message"]
 
 
 async def test_own_words_search_only_for_the_wish(world):
