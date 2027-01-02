@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 from . import actions
 from .actions import Action, Ctx, async_run
 from .const import DATA_ACCOUNT, DOMAIN
+from .mcbridge.client import McApiError
 from .mcbridge.account import plan_date
 from .mcbridge.authoring import recipe_summary
 from .mcbridge.locales import options
@@ -30,7 +31,7 @@ from .mcbridge.suggest import (
 
 _LOGGER = logging.getLogger(__name__)
 PANEL, ELEMENT, STATIC = "jidelnicek", "monsieur-planner", "/monsieur_cuisine_static"
-VERSION = "0.9.1"
+VERSION = "0.9.2"
 DATA_PLANNER = f"{DOMAIN}_planner"
 MAX_OFFERS = 200
 
@@ -196,12 +197,30 @@ async def _do(ctx: Ctx, name: str, args: dict[str, Any]) -> dict[str, Any]:
     return await action.func(ctx, vol.Schema(action.schema)(args))
 
 
+async def _finish(ctx: Ctx, own: int, option: dict[str, Any]) -> None:
+    try:
+        await _do(ctx, "set_recipe_image", {"recipe_id": own, "image_url": option["image_url"]})
+        await _do(ctx, "publish_recipe_privately", {"recipe_id": own})
+    except Exception as err:
+        raise HomeAssistantError(f"Recept je přeložený, ale zatím jen jako koncept číslo {own}. "
+                                 f"Zkus ho vybrat znovu, naváže se. ({err})") from err
+
+
 async def _translated(ctx: Ctx, option: dict[str, Any], slot: str) -> tuple[int, list[str]]:
     """An own Czech copy of a foreign recipe, made once and reused."""
     store = _planner(ctx.hass)
     if own := store.data["translated"].get(str(option["id"])):
-        recipe = await ctx.client.get_own_recipe(own)
+        try:
+            recipe = await ctx.client.get_own_recipe(own)
+        except McApiError as err:
+            if err.status != 404:
+                raise
+            recipe = None  # deleted in the app meanwhile
         if recipe and recipe.get("status") == "private-publish":
+            return own, []
+        if recipe and recipe.get("status") == "draft":
+            # The picture or the publishing failed last time.
+            await _finish(ctx, own, option)
             return own, []
     source = await _do(ctx, "get_recipe_for_translation", {"recipe_id": option["id"], "language": option["language"]})
     choice = options(ctx.locale)
@@ -209,27 +228,28 @@ async def _translated(ctx: Ctx, option: dict[str, Any], slot: str) -> tuple[int,
     categories = [c["id"] for c in choice["categories"] if c["name"] == wanted] or [choice["categories"][0]["id"]]
     prompt = translation_prompt(source, choice["ingredient_units"])
     fixed = {"recipe_id": option["id"], "language": option["language"], "category_ids": categories}
-    error = ""
-    for _ in range(2):
+    error, args = "", {}
+    for attempt in range(2):
         text = await _ask(ctx.hass, "Jídelníček: překlad",
                           prompt + (f"\n\nMinulý pokus byl odmítnut, oprav to: {error}" if error else ""))
         try:
-            args = {**fixed, **read_translation(text)}
-            await _do(ctx, "translate_recipe", {**args, "dry_run": True})
-            break
+            new = {**fixed, **read_translation(text)}
+            checked = await _do(ctx, "translate_recipe", {**new, "dry_run": True})
+            args = new
+            lost = [n for n in checked["notes"] if "numbers differ" in n]
+            if not lost or attempt:
+                break
+            # Usable, but an amount got lost in a step: one more try.
+            error = " ".join(lost)[:600]
         except (vol.Invalid, ValueError, AttributeError, TypeError) as err:
             error = str(err)[:300]
-    else:
+    if not args:
         raise HomeAssistantError(f"Překlad se nepovedl, nic se neuložilo ({error})")
     saved = await _do(ctx, "translate_recipe", {**args, "dry_run": False})
     own = saved["recipe_id"]
-    try:
-        await _do(ctx, "set_recipe_image", {"recipe_id": own, "image_url": option["image_url"]})
-        await _do(ctx, "publish_recipe_privately", {"recipe_id": own})
-    except Exception as err:
-        raise HomeAssistantError(f"Recept je uložený jen jako koncept číslo {own}: {err}") from err
     store.data["translated"][str(option["id"])] = own
     await store.async_save()
+    await _finish(ctx, own, option)
     return own, saved["notes"]
 
 

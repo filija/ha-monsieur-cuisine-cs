@@ -68,6 +68,11 @@ def test_everything_must_be_translated(key):
         translated_payload(SOURCE, {**TEXTS, key: TEXTS[key][:-1]}, "cs-CZ")
 
 
+def test_foreign_letters_are_refused():
+    with pytest.raises(ValueError, match="喷"):
+        translated_payload(SOURCE, {**TEXTS, "description": "Kokosové喷"}, "cs-CZ")
+
+
 def test_missing_unit():
     texts = {**TEXTS, "ingredients": [{"name": "cibule"}, {"name": "voda"}, {"name": "olej", "unit": "lžíce"}]}
     with pytest.raises(ValueError, match="unit"):

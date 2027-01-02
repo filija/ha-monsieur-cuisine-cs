@@ -120,9 +120,16 @@ async def _check_public(hass: HomeAssistant, url: URL) -> None:
         raise ValueError("The address is not on the public internet")
 
 
+# The CDN for members' pictures sends an incomplete certificate chain, which only
+# browsers can repair. The same files are on the CDN for official pictures.
+_SAME_FILES = {"mc-web-user-content-cdn.tecpal.com": "mc-web-content-cdn.tecpal.com"}
+
+
 async def _fetch(ctx: Ctx, address: str, limit: int) -> bytes:
     """GET a page or picture; for untrusted callers every hop must be public."""
     session, url = async_get_clientsession(ctx.hass), URL(address)
+    if url.host in _SAME_FILES:
+        url = url.with_host(_SAME_FILES[url.host])
     async with asyncio.timeout(30):
         for _ in range(MAX_REDIRECTS):
             if ctx.untrusted:

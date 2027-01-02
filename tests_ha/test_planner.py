@@ -17,7 +17,7 @@ from test_runtime import CLIENT, tr
 async def world(hass, hass_ws_client, hass_read_only_access_token):
     today = dt_util.now().date()
     state = {"plan": [{"id": 5, "plannedTime": f"{today} 00:00:00", "recipe": {"id": 1, "name": "Suppe"}}],
-             "own": {}, "log": [], "prompts": [], "picks": [20, 9], "broken": 0, "cut": 0, "extra": 0}
+             "own": {}, "log": [], "prompts": [], "picks": [20, 9], "broken": 0, "cut": 0, "extra": 0, "no_image": 0, "fetched": []}
 
     async def request(self, method, path, *, params=None, json=None, retry_auth=True, language=None):
         state["log"].append((method, path))
@@ -71,6 +71,10 @@ async def world(hass, hass_ws_client, hass_read_only_access_token):
         return {"data": json.dumps(tr.TEXTS)}
 
     async def image(ctx, url, limit):
+        state["fetched"].append(url)
+        if state["no_image"]:
+            state["no_image"] -= 1
+            raise ValueError("certificate verify failed")
         return b"\xff\xd8\xff" + b"0" * 50
 
     async def upload(self, content, mime):
@@ -162,6 +166,26 @@ async def test_german_recipe_is_translated_once(world):
     assert world["plan"][-1]["recipe"]["id"] == 77
     asked = len(world["prompts"])
     assert (await world["call"]("confirm", **args))["success"] and len(world["prompts"]) == asked
+
+
+async def test_draft_without_picture_is_finished_next_time(world):
+    world["no_image"] = 1
+    await _suggest(world)
+    args = {"recipe_id": 9, "date": world["day"], "slot": "obed", "audience": "rodina"}
+    first = await world["call"]("confirm", **args)
+    assert not first["success"] and "naváže se" in first["error"]["message"] and len(world["plan"]) == 1
+    asked = len(world["prompts"])
+    assert (await world["call"]("confirm", **args))["success"]
+    assert len(world["prompts"]) == asked and world["own"]["status"] == "private-publish"
+
+
+async def test_member_pictures_come_from_the_working_server(hass, aioclient_mock):
+    from types import SimpleNamespace
+    from custom_components.monsieur_cuisine import actions
+    aioclient_mock.get("https://mc-web-content-cdn.tecpal.com/a/b.jpg", status=404)
+    ctx = SimpleNamespace(hass=hass, untrusted=False)
+    with pytest.raises(ValueError, match="mc-web-content-cdn.tecpal.com answered 404"):
+        await actions._fetch(ctx, "https://mc-web-user-content-cdn.tecpal.com/a/b.jpg", 10)
 
 
 async def test_failed_translation_saves_nothing(world):

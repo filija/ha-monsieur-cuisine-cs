@@ -4,6 +4,15 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.9.2] – 2027-01-02
+### Fixed
+- Pictures of recipes by other members: their server sends an incomplete
+  certificate, the same files are now taken from the official pictures' server.
+- A translated recipe whose picture or publishing failed is finished on the next
+  try instead of being translated again.
+- Translations with letters of another script are refused, and a step that lost
+  a number is translated once more.
+
 ## [0.9.1] – 2027-01-01
 ### Fixed
 - When the AI runs out of its token limit, the choice is retried with half the

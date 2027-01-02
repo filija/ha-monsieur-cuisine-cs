@@ -7,7 +7,9 @@ translation can not change what the machine does.
 from __future__ import annotations
 
 import copy
+import json
 import re
+import unicodedata
 from collections import Counter
 from typing import Any
 
@@ -73,6 +75,17 @@ def _numbers(text: str) -> Counter[str]:
     return Counter(n.replace(",", ".") for n in re.findall(r"\d+(?:[.,]\d+)?", text or ""))
 
 
+def _check_script(source: dict[str, Any], texts: dict[str, Any], locale: str) -> None:
+    """A model now and then slips a Chinese or Cyrillic letter into a word."""
+    if locale[:2] in ("bg", "el", "sr"):
+        return
+    known = set(json.dumps(source, ensure_ascii=False))
+    for word in json.dumps(texts, ensure_ascii=False).split():
+        if any(c.isalpha() and c not in known and not unicodedata.name(c, "").startswith(("LATIN", "MICRO", "MASCULINE", "FEMININE"))
+               for c in word):
+            raise ValueError(f"Foreign letters in the translation: {word.strip(chr(34) + ',')}")
+
+
 def translated_payload(source: dict[str, Any], texts: dict[str, Any], locale: str) -> tuple[dict[str, Any], list[str]]:
     """(write payload of a new draft, notes to show the user)."""
     size = pick_size(source, texts.get("servings"))
@@ -82,6 +95,7 @@ def translated_payload(source: dict[str, Any], texts: dict[str, Any], locale: st
         if len(have) != len(want):
             raise ValueError(f"The source has {len(want)} {name}, the translation {len(have)}. "
                              "Translate every one, in order.")
+    _check_script(source, texts, locale)
     notes: list[str] = []
 
     fields: dict[str, Any] = {k: texts[k] for k in ("title", "description", "category_ids", "complexity_id") if k in texts}

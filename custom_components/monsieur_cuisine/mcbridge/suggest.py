@@ -164,8 +164,9 @@ def read_picks(text: str, candidates: list[dict[str, Any]]) -> list[dict[str, An
 def translation_prompt(source: dict[str, Any], units: list[str]) -> str:
     keep = {k: source.get(k) for k in ("name", "description", "servings", "ingredients", "steps")}
     return f"""Přelož recept pro kuchyňský robot do češtiny.
-- Zachovej přesně počet a pořadí surovin i kroků a všechna čísla v textech.
-- Množství, časy, teploty a rychlosti neposílej, doplní se samy.
+- Zachovej přesně počet a pořadí surovin i kroků.
+- Každé číslo z textu kroku musí zůstat i v překladu téhož kroku (1/2 TL Salz → 1/2 lžičky soli, 400g Fleisch → 400 g masa). Žádné nepřidávej.
+- Nastavení robota (pole mimo text: čas, teplota, rychlost, váha) neposílej, doplní se samo.
 - "unit" uveď jen u surovin, které jednotku mají. Povolené: {', '.join(units)}, ml, l, kg, ks nebo jiná česká jednotka.
 - "title" kroku nejvýš 60 znaků. "text" nejvýš 240 znaků a nesmí být prázdný: když v předloze chybí, napiš krátce, co robot dělá, bez čísel.
 - Delší text rozděl: začátek dej do "before" (seznam textů do 240 znaků).
