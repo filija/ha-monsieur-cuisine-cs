@@ -31,7 +31,7 @@ from .mcbridge.suggest import (
 
 _LOGGER = logging.getLogger(__name__)
 PANEL, ELEMENT, STATIC = "jidelnicek", "monsieur-planner", "/monsieur_cuisine_static"
-VERSION = "0.9.2"
+VERSION = "0.9.3"
 DATA_PLANNER = f"{DOMAIN}_planner"
 MAX_OFFERS = 200
 

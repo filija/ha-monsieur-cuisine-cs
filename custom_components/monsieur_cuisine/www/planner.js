@@ -109,13 +109,27 @@ class MonsieurPlanner extends HTMLElement {
   connectedCallback() {
     this._key = (e) => { if (e.key === "Escape" && this.sheet && !this.sheet.busy && !this.sheet.dirty) this.close(); };
     window.addEventListener("keydown", this._key);
+    // Meals are also planned on the robot, in the app and by the agent.
+    this._fresh = () => {
+      if (!document.hidden && this.data && !this.sheet && Date.now() - this._loaded > 20000) this.load();
+    };
+    document.addEventListener("visibilitychange", this._fresh);
+    window.addEventListener("focus", this._fresh);
+    this._timer = setInterval(this._fresh, 300000);
+    this._fresh();
   }
 
-  disconnectedCallback() { window.removeEventListener("keydown", this._key); }
+  disconnectedCallback() {
+    window.removeEventListener("keydown", this._key);
+    document.removeEventListener("visibilitychange", this._fresh);
+    window.removeEventListener("focus", this._fresh);
+    clearInterval(this._timer);
+  }
 
   ws(name, args = {}) { return this._hass.callWS({ type: `monsieur_cuisine/planner/${name}`, ...args }); }
 
   async load() {
+    this._loaded = Date.now();
     try { this.data = await this.ws("get"); this.error = ""; } catch (e) { this.error = e.message || String(e); }
     this.draw();
   }
@@ -153,6 +167,7 @@ class MonsieurPlanner extends HTMLElement {
       el("button", { class: "icon", "aria-label": "Menu", onclick: () =>
         this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })) }, "☰"),
       el("h1", {}, "Jídelníček"),
+      this.data && el("button", { class: "icon", "aria-label": "Obnovit", onclick: () => this.load() }, "↻"),
       this.data && el("button", { class: "icon", "aria-label": "O rodině",
         onclick: () => this.openProfile() }, "⚙"));
   }

@@ -4,6 +4,11 @@ All notable changes to this integration. Format based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Unofficial – not
 affiliated with Lidl, SilverCrest or Tecpal.
 
+## [0.9.3] – 2027-01-02
+### Added
+- The planner screen reloads when you come back to it, every 5 minutes and with
+  a button, so meals planned on the robot or in the app show up by themselves.
+
 ## [0.9.2] – 2027-01-02
 ### Fixed
 - Pictures of recipes by other members: their server sends an incomplete
